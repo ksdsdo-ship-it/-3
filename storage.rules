@@ -1,0 +1,20 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function role() { return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role; }
+    function fileDoc(fileId) { return firestore.get(/databases/(default)/documents/files/$(fileId)).data; }
+    function admin() { return signedIn() && role() == 'admin'; }
+    function staff() { return signedIn() && role() in ['admin', 'teacher']; }
+
+    match /materials/{subject}/{fileId}/{fileName} {
+      allow read: if signedIn() && (admin() || fileDoc(fileId).ownerId == request.auth.uid || fileDoc(fileId).isShared == true);
+      allow create: if staff() && request.resource.size <= 52428800
+        && request.resource.metadata.ownerId == request.auth.uid
+        && request.resource.metadata.fileId == fileId
+        && request.resource.contentType.matches('(application/pdf|application/vnd\\.openxmlformats-officedocument\\.(wordprocessingml\\.document|presentationml\\.presentation|spreadsheetml\\.sheet)|video/mp4)');
+      allow update: if false;
+      allow delete: if admin() || (staff() && fileDoc(fileId).ownerId == request.auth.uid);
+    }
+  }
+}
